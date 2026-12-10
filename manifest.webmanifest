@@ -1,0 +1,15 @@
+{
+  "id": "./",
+  "name": "Stoll · Réglages chantier",
+  "short_name": "Stoll chantier",
+  "lang": "fr-CH",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f1f5f5",
+  "theme_color": "#112f38",
+  "icons": [
+    {"src":"./icon-192.png","sizes":"192x192","type":"image/png"},
+    {"src":"./icon-512.png","sizes":"512x512","type":"image/png"}
+  ]
+}
