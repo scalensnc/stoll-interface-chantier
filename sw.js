@@ -1,7 +1,7 @@
 "use strict";
 const base=new URL("./",self.location);
 const prefix="stoll-chantier-"+base.pathname+"-";
-const version=prefix+"2026-12-10-4";
+const version=prefix+"2026-12-10-5";
 const fichier=new URL("index.html",base).href;
 const fichiers=["index.html","chantier.css?v=4","chantier.js?v=4","manifest.webmanifest","icon-192.png","icon-512.png"].map(p=>new URL(p,base).href);
 self.addEventListener("install",e=>{
