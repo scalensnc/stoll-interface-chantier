@@ -73,6 +73,10 @@ p,h1,h2,ul{margin:0}
 .legende{list-style:none;padding:8px 0;display:flex;flex-wrap:wrap;gap:5px 10px}
 .legende li{display:flex;align-items:center;gap:5px}
 .legende i{width:13px;height:3px;background:var(--cyan)}
+.legende .descente{background:#2874ae}
+.legende .remontee{background:#b74843}
+.legende .plate{background:#64747d}
+.legende .traverse{background:#78929e}
 .legende .or{background:var(--or)}
 .legende .magenta{background:#ac4ba3}
 .legende .bleu{width:8px;height:8px;border-radius:50%;background:#297fcc}

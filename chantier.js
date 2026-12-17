@@ -17,8 +17,9 @@ const atlas=new Map(rangs.map(g=>[normalise(g.n),g]));
 const indices=new Map(rangs.map(g=>[g.n,[normalise(g.n),...g.r.map(normalise)]]));
 const canvas=$("plan");
 const ctx=canvas.getContext("2d");
-const couleurs={fond:"#132e39",grille:"#23424e",cyan:"#68d5d8",traverse:"#859ca5",zero:"#f7a2e5",
-  jaune:"#ffd56c",bleu:"#6ab8ff",blanc:"#edf8fa",vert:"#73e4b3",orange:"#ffb65e"};
+const couleurs={fond:"#162934",grille:"#24404e",axe:"#7f9aa6",traverse:"#78929e",zero:"#ff87e9",
+  jaune:"#fff0a5",bleu:"#6ab8ff",blanc:"#edf8fa",vert:"#73e4b3",orange:"#ffb65e",
+  descente:"#65b5ff",remontee:"#ff716b",plate:"#adb9bf"};
 const cleStockage="stoll.suspentes."+donnees.version;
 const cleAncienne="stoll.suspentes.2026-12-10";
 const {cible,marge,min,max}=donnees.pente;
@@ -244,7 +245,7 @@ function chemin(lignes,couleur,largeur,opacity=1) {
 }
 function grille() {
   const {w,h,s,x,y}=viewport;
-  const pas=s<2?100:s<5?50:s<12?20:s<23?10:5;
+  const pas=s<2?100:s<5?50:s<11?20:s<22?10:s<46?5:2;
   const a=x-w/2/s,b=x+w/2/s,c=y-h/2/s,d=y+h/2/s;
   ctx.lineWidth=.75;ctx.strokeStyle=couleurs.grille;ctx.beginPath();
   for(let k=Math.ceil(a/pas)*pas;k<=b;k+=pas)trait(xEcran(k),0,xEcran(k),h);
@@ -274,7 +275,6 @@ function dessinerPosition() {
 }
 function dessinerSelection() {
   if(!selection)return;
-  chemin([selection.axe],couleurs.jaune,2.1);
   if(selection.horsPlage){
     const segments=selection.s.flatMap((p,i)=>p[7]?[[
       selection.s[i-1][2],selection.s[i-1][3],p[2],p[3],
@@ -316,6 +316,28 @@ function legendeCarte() {
   texteCarte(metre(longueur),horizontal,bas+10,couleurs.blanc,false,11);
 }
 const axes=rangs.map(g=>g.axe);
+const couleursPentes=["remontee","plate","descente"];
+const lignesPentes={remontee:[],plate:[],descente:[]};
+const pentesParGouttiere=new Map(rangs.map(g=>{
+  const segments=g.s.slice(1).map((p,i)=>{
+    const avant=g.s[i];
+    const pente=p[5];
+    const sens=couleursPentes[Math.sign(pente)+1];
+    const ligne=[avant[2],avant[3],p[2],p[3]];
+    lignesPentes[sens].push(ligne);
+    return {ligne,pente,sens};
+  });
+  return [g,segments];
+}));
+function dessinerPentesSelection() {
+  if(!selection||viewport.s<15)return;
+  for(const {ligne:[ax,ay,bx,by],pente,sens} of pentesParGouttiere.get(selection)){
+    const x=(xEcran(ax)+xEcran(bx))/2, y=(yEcran(ay)+yEcran(by))/2;
+    if(x<10||x>viewport.w-10||y<12||y>viewport.h-12)continue;
+    if(Math.hypot(bx-ax,by-ay)*viewport.s<45)continue;
+    texteCarte(pct(pente),x,y,couleurs[sens],true,10);
+  }
+}
 function dessiner() {
   const {w,h,dpi}=viewport;
   if(!w||!h)return;
@@ -323,15 +345,23 @@ function dessiner() {
   ctx.setTransform(dpi,0,0,dpi,0,0);
   ctx.fillStyle=couleurs.fond;ctx.fillRect(0,0,w,h);
   grille();
-  chemin(donnees.traverses,couleurs.traverse,.72,.72);
-  chemin(axes,couleurs.cyan,.95,selection?0.37:0.9);
+  chemin(donnees.traverses,couleurs.traverse,.65,.64);
+  chemin(axes,couleurs.axe,.8,.7);
+  if(selection)chemin([selection.axe],couleurs.jaune,3.8);
+  for(const sens of couleursPentes)chemin(lignesPentes[sens],couleurs[sens],1.25,selection ? .65 : 1);
   chemin(donnees.zeros,couleurs.zero,1.4,.88);
+  if(viewport.s>=9){
+    for(const [x,y,nom] of donnees.labelsZero){
+      texteCarte(nom,xEcran(x),yEcran(y),couleurs.zero,true,11);
+    }
+  }
   if(viewport.s>=11){
     for(const g of rangs){
       const [x,y]=g.numero,px=xEcran(x),py=yEcran(y);
       if(px>=15&&px<viewport.w-15&&py>=8&&py<viewport.h-8)texteCarte(g.n,px,py,"#c7dce5",true,10);
     }
   }
+  dessinerPentesSelection();
   dessinerSelection();
   dessinerPosition();
   legendeCarte();
