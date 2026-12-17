@@ -4,8 +4,11 @@ const donnees=JSON.parse(document.getElementById("donnees").textContent);
 const $=id=>document.getElementById(id);
 const nombres=new Intl.NumberFormat("fr-CH",{minimumFractionDigits:1,maximumFractionDigits:1});
 const formatsM=new Intl.NumberFormat("fr-CH",{maximumFractionDigits:1});
+const formatsPente=new Intl.NumberFormat("fr-CH",{minimumFractionDigits:2,maximumFractionDigits:2});
 const cm=v=>v>0?"+"+nombres.format(v):nombres.format(v);
 const metre=v=>formatsM.format(v)+" m";
+const pct=v=>formatsPente.format(v)+" %";
+const positionZero=d=>d===0?"Point zéro":metre(Math.abs(d))+(d<0?" en aval du zéro":" en amont du zéro");
 const normalise=v=>v.toLowerCase().trim().replaceAll(/\s+/g,"");
 const numero=$("numero");
 const suggestions=$("suggestions");
@@ -15,18 +18,21 @@ const indices=new Map(rangs.map(g=>[g.n,[normalise(g.n),...g.r.map(normalise)]])
 const canvas=$("plan");
 const ctx=canvas.getContext("2d");
 const couleurs={fond:"#132e39",grille:"#23424e",cyan:"#68d5d8",traverse:"#859ca5",zero:"#f7a2e5",
-  jaune:"#ffd56c",bleu:"#6ab8ff",blanc:"#edf8fa",vert:"#73e4b3"};
+  jaune:"#ffd56c",bleu:"#6ab8ff",blanc:"#edf8fa",vert:"#73e4b3",orange:"#ffb65e"};
 const cleStockage="stoll.suspentes."+donnees.version;
+const cleAncienne="stoll.suspentes.2026-12-10";
+const {cible,marge,min,max}=donnees.pente;
+$("scenario").textContent="Pente "+pct(cible)+" ± "+formatsPente.format(marge)+" pt · "+formatsPente.format(min)+" à "+pct(max);
 const touches=new Map();
 const repereEcran=[];
 let selection=null,suspente=0,position=null,suivi=null,simulation=false,ficheReduite=false;
 let viewport={w:0,h:0,dpi:1,x:0,y:0,s:1},vueCadree="ensemble",rendu=false,glisse=false;
 
-function lireProgression() {
-  try { return new Set(JSON.parse(localStorage.getItem(cleStockage)||"[]")); }
+function lireProgression(cle) {
+  try { return new Set(JSON.parse(localStorage.getItem(cle)||"[]")); }
   catch { return new Set(); }
 }
-const reglees=lireProgression();
+let reglees=lireProgression(cleStockage), anciennes=lireProgression(cleAncienne);
 const cleSuspente=(g,p)=>g.n+"/"+p[0];
 const bords=limites(rangs.map(g=>g.axe));
 
@@ -66,7 +72,7 @@ function actualiserFiche() {
 }
 function choisir(g,{cadrer=true}={}) {
   selection=g;
-  const premiere=g.s.findIndex(p=>!reglees.has(cleSuspente(g,p)));
+  const premiere=g.s.findIndex(p=>p[4]!==0&&!reglees.has(cleSuspente(g,p)));
   suspente=premiere<0?0:premiere;
   numero.value=g.n;
   numero.blur();
@@ -94,48 +100,74 @@ function choisirSuspente(i,centrer=false) {
 function mettreFiche() {
   if(!selection)return;
   const g=selection,p=g.s[suspente];
-  const traite=reglees.has(cleSuspente(g,p));
+  const cle=cleSuspente(g,p), traite=reglees.has(cle);
+  const mouvements=g.s.filter(s=>s[4]!==0);
+  const terminees=mouvements.filter(s=>reglees.has(cleSuspente(g,s))).length;
   $("nom-gouttiere").textContent="Gouttière "+g.n;
   $("repere-gouttiere").textContent=g.r.join(" / ")+" · Zéro "+g.z;
-  $("avancement").textContent=g.s.filter(s=>reglees.has(cleSuspente(g,s))).length+"/"+g.s.length+" réglées";
-  $("alerte-gouttiere").hidden=g.n!==donnees.alerte;
+  $("avancement").textContent=mouvements.length?terminees+"/"+mouvements.length+" réglées":"Aucune correction";
+  const alertes=[];
+  if(g.avalAVerifier)alertes.push("Évacuation aval à vérifier.");
+  if(g.horsPlage)alertes.push(g.horsPlage+(g.horsPlage===1?" tronçon hors plage.":" tronçons hors plage."));
+  $("alerte-gouttiere").textContent=alertes.join(" ");
+  $("alerte-gouttiere").hidden=!alertes.length;
+  const aval=g.aval;
+  $("pente-aval").hidden=!aval;
+  $("pente-aval").textContent=aval?"Aval du zéro vers "+aval.id+" · "+pct(aval.drop/aval.distance)+" sur "+metre(aval.distance):"";
   $("nom-suspente").textContent=p[0];
-  $("info-suspente").textContent=p[1]===0?"Point zéro":metre(Math.abs(p[1]))+" du zéro";
+  $("info-suspente").textContent=positionZero(p[1]);
   $("correction").textContent=cm(p[4]);
   $("correction").parentElement.classList.toggle("moins",p[4]<0);
   $("action").textContent=p[4]>0?"Remonter la suspente":p[4]<0?"Descendre la suspente":"Conserver la cote";
+  const pente=$("pente-troncon");
+  pente.hidden=p[5]===null;
+  pente.textContent=p[5]===null?"":"Vers "+g.s[suspente-1][0]+" · "+pct(p[5])+" → "+pct(p[6])+(p[7]?" · Hors plage":"");
+  pente.classList.toggle("hors-plage",p[7]);
+  $("alerte-ancienne-marque").hidden=traite||!anciennes.has(cle);
   $("rapide-suspente").textContent=p[0]+" · Gouttière "+g.n;
   $("rapide-correction").textContent=cm(p[4])+" cm";
   $("precedente").disabled=suspente===0;
   $("suivante").disabled=suspente===g.s.length-1;
   $("reglee").setAttribute("aria-pressed",String(traite));
-  $("reglee").textContent=traite?"Réglée · Annuler":"Marquer réglée";
+  $("reglee").disabled=p[4]===0;
+  $("reglee").textContent=traite?"Réglée · Annuler":p[4]===0?"Aucun réglage":"Marquer réglée";
+  mettreListeSuspentes();
+  actualiserFiche();
+}
+function mettreListeSuspentes() {
+  const g=selection;
   const liste=$("suspentes"),scroll=liste.scrollTop;
-  liste.replaceChildren(...g.s.map((s,i)=>{
+  const filtre=$("a-regler").checked;
+  const lignes=[];
+  let selectionnee;
+  for(const [i,s] of g.s.entries()){
+    if(filtre&&s[4]===0)continue;
     const li=element("li"),b=element("button");
     b.type="button";
     b.setAttribute("aria-current",String(i===suspente));
     const status=reglees.has(cleSuspente(g,s));
-    b.append(element("strong",s[0]),element("span",status?"Réglée":s[1]===0?"Zéro":metre(Math.abs(s[1])),status?"fait":"meta-suspente"),
+    b.append(element("strong",s[0]),element("span",status?"Réglée":s[1]===0?"Zéro":metre(s[1]),status?"fait":"meta-suspente"),
       element("span",cm(s[4]),"valeur"));
     b.addEventListener("click",()=>{
       $("liste-complete").open=false;
       choisirSuspente(i,true);
-      $("reglee").focus({preventScroll:true});
+      const cible=$("reglee").disabled?$("liste-complete").querySelector("summary"):$("reglee");
+      cible.focus({preventScroll:true});
     });
-    li.append(b);return li;
-  }));
+    li.append(b);
+    lignes.push(li);
+    if(i===suspente)selectionnee=li;
+  }
+  liste.replaceChildren(...(lignes.length?lignes:[element("li","Aucune suspente à régler.","vide")]));
   liste.scrollTop=scroll;
-  const selectionnee=liste.children[suspente];
   if(selectionnee&&$("liste-complete").open){
     const a=liste.getBoundingClientRect(),b=selectionnee.getBoundingClientRect();
     if(b.top<a.top)liste.scrollTop-=a.top-b.top;
     if(b.bottom>a.bottom)liste.scrollTop+=b.bottom-a.bottom;
   }
-  actualiserFiche();
 }
 function marqueReglee() {
-  if(!selection)return;
+  if(!selection||selection.s[suspente][4]===0)return;
   const id=cleSuspente(selection,selection.s[suspente]);
   if(reglees.has(id))reglees.delete(id);else reglees.add(id);
   try { localStorage.setItem(cleStockage,JSON.stringify([...reglees])); }
@@ -243,6 +275,12 @@ function dessinerPosition() {
 function dessinerSelection() {
   if(!selection)return;
   chemin([selection.axe],couleurs.jaune,2.1);
+  if(selection.horsPlage){
+    const segments=selection.s.flatMap((p,i)=>p[7]?[[
+      selection.s[i-1][2],selection.s[i-1][3],p[2],p[3],
+    ]]:[]);
+    chemin(segments,couleurs.orange,4);
+  }
   for(const [i,p] of selection.s.entries()){
     const active=i===suspente,x=xEcran(p[2]),y=yEcran(p[3]);
     if(x<-42||x>viewport.w+42||y<-25||y>viewport.h+25)continue;
@@ -257,8 +295,10 @@ function dessinerSelection() {
     repereEcran.push({i,x,y});
   }
   const [x,y]=selection.numero;
-  if(xEcran(x)>20&&xEcran(x)<viewport.w-20&&yEcran(y)>15&&yEcran(y)<viewport.h-15){
-    texteCarte(selection.n,xEcran(x),yEcran(y),couleurs.jaune,true,14);
+  const px=xEcran(x), py=yEcran(y);
+  if(px>20&&px<viewport.w-20&&py>15&&py<viewport.h-15){
+    const decalage=px>86?-45:76;
+    texteCarte(selection.n,px+decalage,py,couleurs.jaune,true,14);
   }
 }
 function legendeCarte() {
@@ -448,10 +488,11 @@ $("masquer-fiche").addEventListener("click",()=>{
   $("acces-rapide").focus({preventScroll:true});
 });
 $("liste-complete").addEventListener("toggle",()=>{actualiserMarge();invalider();});
+$("a-regler").addEventListener("change",()=>{mettreListeSuspentes();actualiserMarge();invalider();});
 window.addEventListener("storage",e=>{
-  if(e.key!==null&&e.key!==cleStockage)return;
-  reglees.clear();
-  for(const id of lireProgression())reglees.add(id);
+  if(e.key!==null&&e.key!==cleStockage&&e.key!==cleAncienne)return;
+  reglees=lireProgression(cleStockage);
+  anciennes=lireProgression(cleAncienne);
   mettreFiche();
 });
 canvas.addEventListener("wheel",e=>{
